@@ -1,0 +1,51 @@
+# docker-compose.green.yml
+# Green application stack — gateway on port 8081.
+# Shares data layer from docker-compose.data.yml
+
+version: "3.8"
+
+services:
+  acp-gateway-green:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: acp-gateway-green
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      PORT: "8081"
+    command: >
+      uvicorn apps.gateway.main:app
+      --host 0.0.0.0
+      --port 8081
+      --workers 4
+      --log-level info
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      - acp-worker-green
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - acp-data
+
+  acp-worker-green:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: acp-worker-green
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    command: python -m apps.gateway.worker.main
+    networks:
+      - acp-data
+
+networks:
+  acp-data:
+    external: true
+    name: acp-data

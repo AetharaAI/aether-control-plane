@@ -1,0 +1,51 @@
+# docker-compose.blue.yml
+# Blue application stack — gateway on port 8080.
+# Shares data layer from docker-compose.data.yml
+
+version: "3.8"
+
+services:
+  acp-gateway-blue:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: acp-gateway-blue
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      PORT: "8080"
+    command: >
+      uvicorn apps.gateway.main:app
+      --host 0.0.0.0
+      --port 8080
+      --workers 4
+      --log-level info
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - acp-worker-blue
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    networks:
+      - acp-data
+
+  acp-worker-blue:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: acp-worker-blue
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    command: python -m apps.gateway.worker.main
+    networks:
+      - acp-data
+
+networks:
+  acp-data:
+    external: true
+    name: acp-data

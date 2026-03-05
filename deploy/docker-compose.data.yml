@@ -1,0 +1,59 @@
+# docker-compose.data.yml
+# Persistent data layer — runs independently of blue/green app stacks.
+# Start this FIRST: docker compose -f docker-compose.data.yml up -d
+
+version: "3.8"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: acp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-acp_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-aether_control_plane}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - acp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-acp_admin}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - acp-data
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: acp-valkey
+    restart: unless-stopped
+    command: >
+      valkey-server
+      --requirepass ${VALKEY_PASSWORD:?Set VALKEY_PASSWORD in .env}
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      --appendonly yes
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - acp_valkey_data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "-a", "${VALKEY_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - acp-data
+
+volumes:
+  acp_pgdata:
+    driver: local
+  acp_valkey_data:
+    driver: local
+
+networks:
+  acp-data:
+    name: acp-data
+    driver: bridge
